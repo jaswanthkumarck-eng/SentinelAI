@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="SentinelAI logo">
+  <rect width="64" height="64" rx="14" fill="#0B0E14"/>
+  <path d="M20 18h24c6.6 0 12 5.4 12 12v14c0 6.6-5.4 12-12 12H20c-6.6 0-12-5.4-12-12V30c0-6.6 5.4-12 12-12Z" fill="#B91C1C"/>
+  <path d="M24 24h16c3.3 0 6 2.7 6 6v4c0 3.3-2.7 6-6 6H24c-3.3 0-6-2.7-6-6v-4c0-3.3 2.7-6 6-6Z" fill="#FDE68A"/>
+  <path d="M27 26h10v4H27zM27 34h10v4H27z" fill="#0B0E14"/>
+  <path d="M16 14 10 20l6 6 4-4-2-2 2-2-4-4Z" fill="#F59E0B"/>
+  <path d="M48 14 54 20l-6 6-4-4 2-2-2-2 4-4Z" fill="#F59E0B"/>
+</svg>

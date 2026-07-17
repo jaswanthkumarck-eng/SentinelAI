@@ -1,0 +1,1114 @@
+// ============================================================
+// SentinelAI — Prisma Schema
+// Conforms to 01-architecture.md §12 (PostgreSQL via Prisma ORM)
+// ============================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------
+// ENUMS
+// ---------------------------
+
+enum UserRole {
+  ADMIN
+  EHS_MANAGER
+  SUPERVISOR
+  OPERATOR
+  AUDITOR
+}
+
+enum IndustryType {
+  OIL_GAS
+  CHEMICAL
+  MINING
+  MANUFACTURING
+  OTHER
+}
+
+enum BuildingType {
+  PROCESS_UNIT
+  WAREHOUSE
+  CONTROL_ROOM
+  ADMIN
+  UTILITY
+  OTHER
+}
+
+enum ZoneType {
+  PROCESS
+  STORAGE
+  CONFINED_SPACE
+  ELEVATED
+  ELECTRICAL
+  OPEN_AREA
+  OTHER
+}
+
+enum SensorType {
+  GAS
+  TEMPERATURE
+  PRESSURE
+  VIBRATION
+  SMOKE
+  PROXIMITY
+  NOISE
+  HUMIDITY
+  OTHER
+}
+
+enum SensorStatus {
+  ONLINE
+  OFFLINE
+  FAULT
+  MAINTENANCE
+}
+
+enum ReadingQuality {
+  GOOD
+  UNCERTAIN
+  BAD
+}
+
+enum MachineOperationalStatus {
+  RUNNING
+  IDLE
+  SHUTDOWN
+  FAULT
+  MAINTENANCE
+}
+
+enum CriticalityLevel {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum EquipmentType {
+  VALVE
+  GAUGE
+  MOTOR
+  SAFETY_DEVICE
+  PPE
+  TOOL
+  OTHER
+}
+
+enum EquipmentStatus {
+  OPERATIONAL
+  DEGRADED
+  OUT_OF_SERVICE
+}
+
+enum MaintenanceType {
+  PREVENTIVE
+  CORRECTIVE
+  PREDICTIVE
+  EMERGENCY
+}
+
+enum MaintenanceStatus {
+  SCHEDULED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum PermitStatus {
+  DRAFT
+  PENDING_APPROVAL
+  ACTIVE
+  SUSPENDED
+  CLOSED
+  EXPIRED
+  REJECTED
+}
+
+enum ShiftType {
+  DAY
+  NIGHT
+  SWING
+}
+
+enum LocationGranularity {
+  ZONE_LEVEL
+  PRECISE
+}
+
+enum PpeComplianceStatus {
+  COMPLIANT
+  NON_COMPLIANT
+  UNKNOWN
+}
+
+enum HazardCategory {
+  FLAMMABLE_GAS
+  TOXIC_GAS
+  CONFINED_SPACE
+  ELEVATED_WORK
+  ELECTRICAL
+  MECHANICAL
+  RADIATION
+  OTHER
+}
+
+enum AlertType {
+  THRESHOLD
+  COMPOUND_RISK
+  PPE_VIOLATION
+  PERMIT_VIOLATION
+  EQUIPMENT_FAULT
+  SYSTEM
+}
+
+enum Severity {
+  INFO
+  WARNING
+  CRITICAL
+}
+
+enum RiskSeverity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum AlertStatus {
+  OPEN
+  ACKNOWLEDGED
+  RESOLVED
+  FALSE_POSITIVE
+}
+
+enum RecommendedAction {
+  EVACUATION
+  EQUIPMENT_SHUTDOWN
+  SUPERVISOR_ALERT
+  MONITOR
+}
+
+enum PredictionStatus {
+  ACTIVE
+  ESCALATED
+  RESOLVED
+  EXPIRED
+}
+
+enum IncidentType {
+  NEAR_MISS
+  FIRST_AID
+  LOST_TIME_INJURY
+  FATALITY
+  PROPERTY_DAMAGE
+  ENVIRONMENTAL
+}
+
+enum IncidentStatus {
+  REPORTED
+  UNDER_INVESTIGATION
+  CLOSED
+}
+
+enum EmergencyResponseType {
+  EVACUATION
+  EQUIPMENT_SHUTDOWN
+  MEDICAL
+  FIRE_RESPONSE
+  SECURITY_LOCKDOWN
+}
+
+enum EmergencyResponseStatus {
+  INITIATED
+  IN_PROGRESS
+  COMPLETED
+  STOOD_DOWN
+}
+
+enum DocumentType {
+  REGULATION
+  INCIDENT_ATTACHMENT
+  PERMIT_ATTACHMENT
+  REPORT
+  CCTV_SNAPSHOT
+  OTHER
+}
+
+enum RegulatoryBody {
+  DGMS
+  OISD
+  FACTORY_ACT
+  INTERNAL_SOP
+  OTHER
+}
+
+enum KgNodeType {
+  WORKER
+  ZONE
+  PERMIT
+  EQUIPMENT
+  REGULATION
+  HAZARD
+  INCIDENT
+}
+
+enum AgentMemoryType {
+  RISK_EPISODE
+  INCIDENT_EPISODE
+  FALSE_POSITIVE_EPISODE
+  OPERATOR_FEEDBACK
+}
+
+enum NotificationChannel {
+  EMAIL
+  SMS
+  SIREN
+  IN_APP
+  PUSH
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  FAILED
+  READ
+}
+
+enum ReportType {
+  INCIDENT_SUMMARY
+  COMPLIANCE_AUDIT
+  RISK_ANALYTICS
+  LTIFR
+  CUSTOM
+}
+
+enum ReportStatus {
+  GENERATING
+  READY
+  FAILED
+}
+
+// ---------------------------
+// CORE TENANT / IDENTITY
+// ---------------------------
+
+model Plant {
+  id           String       @id @default(uuid())
+  name         String       @db.VarChar(150)
+  code         String       @unique @db.VarChar(20)
+  industryType IndustryType @default(OTHER)
+  addressLine  String?
+  city         String?      @db.VarChar(100)
+  country      String       @default("India") @db.VarChar(100)
+  timezone     String       @default("Asia/Kolkata") @db.VarChar(50)
+  latitude     Decimal?     @db.Decimal(9, 6)
+  longitude    Decimal?     @db.Decimal(9, 6)
+  isActive     Boolean      @default(true)
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  buildings   Building[]
+  users       User[]
+  contractors Contractor[]
+  workers     Worker[]
+  sensors     Sensor[]
+  incidents   Incident[]
+  auditLogs   AuditLog[]
+  settings    Setting[]
+  reports     Report[]
+  documents   Document[]
+  regulations Regulation[]
+
+  @@index([isActive])
+}
+
+model User {
+  id                   String     @id @default(uuid())
+  plantId              String
+  plant                Plant      @relation(fields: [plantId], references: [id], onDelete: Restrict)
+  email                String     @unique @db.VarChar(255)
+  passwordHash         String     @db.VarChar(255)
+  fullName             String     @db.VarChar(150)
+  role                 UserRole   @default(OPERATOR)
+  phone                String?    @db.VarChar(20)
+  isActive             Boolean    @default(true)
+  lastLoginAt          DateTime?
+  refreshTokenVersion  Int        @default(0)
+  createdAt            DateTime   @default(now())
+  updatedAt            DateTime   @updatedAt
+
+  worker                 Worker?
+  auditLogs               AuditLog[]
+  notifications            Notification[]
+  reports                  Report[]           @relation("ReportGeneratedBy")
+  acknowledgedAlerts       Alert[]            @relation("AlertAcknowledgedBy")
+  reportedIncidents        Incident[]         @relation("IncidentReportedBy")
+  approvedPermits          Permit[]           @relation("PermitApprovedBy")
+  designatedHazardZones    HazardZone[]       @relation("HazardZoneDesignatedBy")
+  initiatedEmergencies     EmergencyResponse[] @relation("EmergencyInitiatedBy")
+  uploadedDocuments        Document[]         @relation("DocumentUploadedBy")
+  updatedSettings          Setting[]          @relation("SettingUpdatedBy")
+
+  @@index([plantId])
+  @@index([role, isActive])
+}
+
+model Contractor {
+  id            String   @id @default(uuid())
+  plantId       String
+  plant         Plant    @relation(fields: [plantId], references: [id], onDelete: Restrict)
+  companyName   String   @db.VarChar(200)
+  licenseNumber String?  @db.VarChar(100)
+  contactPerson String?  @db.VarChar(150)
+  contactPhone  String?  @db.VarChar(20)
+  contactEmail  String?  @db.VarChar(255)
+  safetyRating  Decimal? @db.Decimal(3, 2)
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  workers Worker[]
+
+  @@index([plantId])
+  @@index([companyName])
+}
+
+model Worker {
+  id             String   @id @default(uuid())
+  plantId        String
+  plant          Plant    @relation(fields: [plantId], references: [id], onDelete: Restrict)
+  contractorId   String?
+  contractor     Contractor? @relation(fields: [contractorId], references: [id], onDelete: SetNull)
+  userId         String?  @unique
+  user           User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  badgeNumber    String   @unique @db.VarChar(30)
+  fullName       String   @db.VarChar(150)
+  designation    String   @db.VarChar(100)
+  certifications Json     @default("[]")
+  ppeProfile     Json     @default("[]")
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  shiftLogs                 ShiftLog[]
+  workerLocations            WorkerLocation[]
+  permits                    Permit[]              @relation("PermitIssuedTo")
+  maintenanceRecords         MaintenanceRecord[]
+  permitConditionsFulfilled  PermitCondition[]
+  supervisedShifts           ShiftLog[]             @relation("ShiftSupervisor")
+  incidents                  IncidentWorker[]
+  emergencyResponses         EmergencyResponseWorker[]
+
+  @@index([plantId])
+  @@index([contractorId])
+}
+
+// ---------------------------
+// SPATIAL HIERARCHY
+// ---------------------------
+
+model Building {
+  id            String       @id @default(uuid())
+  plantId       String
+  plant         Plant        @relation(fields: [plantId], references: [id], onDelete: Cascade)
+  name          String       @db.VarChar(150)
+  code          String       @db.VarChar(20)
+  buildingType  BuildingType @default(OTHER)
+  floorCount    Int          @default(1)
+  twinModelRef  String?      @db.VarChar(255)
+  isActive      Boolean      @default(true)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  zones Zone[]
+
+  @@unique([plantId, code])
+  @@index([plantId])
+}
+
+model Zone {
+  id                 String   @id @default(uuid())
+  buildingId         String
+  building           Building @relation(fields: [buildingId], references: [id], onDelete: Cascade)
+  name               String   @db.VarChar(150)
+  code               String   @db.VarChar(20)
+  zoneType           ZoneType @default(OTHER)
+  floor              Int      @default(0)
+  polygonCoordinates Json?
+  maxOccupancy       Int?
+  isActive           Boolean  @default(true)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  sensors           Sensor[]
+  machines          Machine[]
+  equipment         Equipment[]
+  workerLocations   WorkerLocation[]
+  permits           Permit[]
+  shiftLogs         ShiftLog[]
+  alerts            Alert[]
+  riskPredictions   RiskPrediction[]
+  incidents         Incident[]
+  hazardZone        HazardZone?
+  emergencyResponses EmergencyResponse[]
+  agentMemories     AgentMemory[]
+
+  @@unique([buildingId, code])
+  @@index([buildingId])
+  @@index([zoneType])
+}
+
+// ---------------------------
+// SENSORS & TELEMETRY
+// ---------------------------
+
+model Sensor {
+  id                    String       @id @default(uuid())
+  plantId               String
+  plant                 Plant        @relation(fields: [plantId], references: [id], onDelete: Restrict)
+  zoneId                String
+  zone                  Zone         @relation(fields: [zoneId], references: [id], onDelete: Restrict)
+  deviceCode            String       @unique @db.VarChar(50)
+  sensorType            SensorType
+  unitOfMeasure         String       @db.VarChar(20)
+  minThreshold          Decimal?     @db.Decimal(12, 4)
+  maxThreshold          Decimal?     @db.Decimal(12, 4)
+  criticalThreshold     Decimal?     @db.Decimal(12, 4)
+  publicKeyFingerprint  String?      @db.VarChar(128)
+  status                SensorStatus @default(OFFLINE)
+  installedAt           DateTime     @default(now())
+  lastHeartbeatAt        DateTime?
+  createdAt              DateTime    @default(now())
+  updatedAt               DateTime   @updatedAt
+
+  readings       SensorReading[]
+  machineLinks   SensorMachineLink[]
+
+  @@index([zoneId])
+  @@index([plantId, status])
+}
+
+model SensorReading {
+  id          String         @id @default(uuid())
+  sensorId    String
+  sensor      Sensor         @relation(fields: [sensorId], references: [id], onDelete: Cascade)
+  value       Decimal        @db.Decimal(12, 4)
+  quality     ReadingQuality @default(GOOD)
+  isAnomalous Boolean        @default(false)
+  recordedAt  DateTime
+  ingestedAt  DateTime       @default(now())
+
+  @@index([sensorId, recordedAt(sort: Desc)])
+  @@index([recordedAt])
+  @@index([isAnomalous])
+}
+
+// ---------------------------
+// ASSETS & MAINTENANCE
+// ---------------------------
+
+model Machine {
+  id                 String                    @id @default(uuid())
+  zoneId             String
+  zone               Zone                      @relation(fields: [zoneId], references: [id], onDelete: Restrict)
+  assetTag           String                    @unique @db.VarChar(50)
+  name               String                    @db.VarChar(150)
+  machineType        String                    @db.VarChar(100)
+  manufacturer       String?                   @db.VarChar(150)
+  commissionedAt     DateTime?
+  operationalStatus  MachineOperationalStatus  @default(IDLE)
+  criticalityLevel   CriticalityLevel          @default(MEDIUM)
+  createdAt          DateTime                  @default(now())
+  updatedAt          DateTime                  @updatedAt
+
+  equipment           Equipment[]
+  maintenanceRecords  MaintenanceRecord[]
+  sensorLinks         SensorMachineLink[]
+
+  @@index([zoneId])
+  @@index([operationalStatus])
+  @@index([criticalityLevel])
+}
+
+model SensorMachineLink {
+  id        String  @id @default(uuid())
+  sensorId  String
+  sensor    Sensor  @relation(fields: [sensorId], references: [id], onDelete: Cascade)
+  machineId String
+  machine   Machine @relation(fields: [machineId], references: [id], onDelete: Cascade)
+
+  @@unique([sensorId, machineId])
+  @@index([machineId])
+}
+
+model Equipment {
+  id                  String          @id @default(uuid())
+  machineId           String?
+  machine             Machine?        @relation(fields: [machineId], references: [id], onDelete: SetNull)
+  zoneId              String
+  zone                Zone            @relation(fields: [zoneId], references: [id], onDelete: Restrict)
+  assetTag            String          @unique @db.VarChar(50)
+  name                String          @db.VarChar(150)
+  equipmentType       EquipmentType   @default(OTHER)
+  operationalStatus   EquipmentStatus @default(OPERATIONAL)
+  lastInspectedAt     DateTime?
+  nextInspectionDueAt DateTime?
+  createdAt           DateTime        @default(now())
+  updatedAt            DateTime       @updatedAt
+
+  maintenanceRecords MaintenanceRecord[]
+
+  @@index([machineId])
+  @@index([zoneId])
+  @@index([nextInspectionDueAt])
+}
+
+model MaintenanceRecord {
+  id                  String             @id @default(uuid())
+  machineId           String?
+  machine             Machine?           @relation(fields: [machineId], references: [id], onDelete: Cascade)
+  equipmentId         String?
+  equipment           Equipment?         @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
+  performedByWorkerId String
+  performedByWorker   Worker             @relation(fields: [performedByWorkerId], references: [id], onDelete: Restrict)
+  maintenanceType     MaintenanceType    @default(PREVENTIVE)
+  description         String
+  status              MaintenanceStatus  @default(SCHEDULED)
+  scheduledAt         DateTime
+  startedAt           DateTime?
+  completedAt         DateTime?
+  relatedPermitId     String?
+  relatedPermit       Permit?            @relation(fields: [relatedPermitId], references: [id], onDelete: SetNull)
+  createdAt           DateTime           @default(now())
+  updatedAt            DateTime          @updatedAt
+
+  @@index([machineId])
+  @@index([equipmentId])
+  @@index([status, scheduledAt])
+  @@index([relatedPermitId])
+}
+
+// ---------------------------
+// PERMITS
+// ---------------------------
+
+model PermitType {
+  id                     String   @id @default(uuid())
+  name                   String   @unique @db.VarChar(100)
+  code                   String   @unique @db.VarChar(20)
+  description            String?
+  defaultValidityHours   Int      @default(8)
+  requiresApprovalRole   UserRole @default(SUPERVISOR)
+  isActive               Boolean  @default(true)
+  createdAt              DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+
+  permits          Permit[]
+  permitConditions PermitCondition[]
+
+  @@index([isActive])
+}
+
+model Permit {
+  id                String       @id @default(uuid())
+  permitTypeId      String
+  permitType        PermitType   @relation(fields: [permitTypeId], references: [id], onDelete: Restrict)
+  zoneId            String
+  zone              Zone         @relation(fields: [zoneId], references: [id], onDelete: Restrict)
+  issuedToWorkerId  String
+  issuedToWorker    Worker       @relation("PermitIssuedTo", fields: [issuedToWorkerId], references: [id], onDelete: Restrict)
+  approvedByUserId  String?
+  approvedByUser    User?        @relation("PermitApprovedBy", fields: [approvedByUserId], references: [id], onDelete: SetNull)
+  permitNumber      String       @unique @db.VarChar(50)
+  status            PermitStatus @default(DRAFT)
+  description       String
+  validFrom         DateTime?
+  validUntil        DateTime?
+  closedAt          DateTime?
+  createdAt         DateTime     @default(now())
+  updatedAt          DateTime    @updatedAt
+
+  permitConditions    PermitCondition[]
+  maintenanceRecords  MaintenanceRecord[]
+
+  @@index([zoneId, status])
+  @@index([issuedToWorkerId])
+  @@index([validUntil])
+}
+
+model PermitCondition {
+  id                  String      @id @default(uuid())
+  permitTypeId        String
+  permitType          PermitType  @relation(fields: [permitTypeId], references: [id], onDelete: Cascade)
+  permitId            String?
+  permit              Permit?     @relation(fields: [permitId], references: [id], onDelete: Cascade)
+  regulationId        String?
+  regulation          Regulation? @relation(fields: [regulationId], references: [id], onDelete: SetNull)
+  conditionText       String
+  isMandatory         Boolean     @default(true)
+  isFulfilled         Boolean     @default(false)
+  fulfilledAt         DateTime?
+  fulfilledByWorkerId String?
+  fulfilledByWorker   Worker?     @relation(fields: [fulfilledByWorkerId], references: [id], onDelete: SetNull)
+  createdAt           DateTime    @default(now())
+
+  @@index([permitTypeId])
+  @@index([permitId, isFulfilled])
+  @@index([regulationId])
+}
+
+// ---------------------------
+// WORKFORCE OPERATIONS
+// ---------------------------
+
+model ShiftLog {
+  id                  String    @id @default(uuid())
+  workerId            String
+  worker              Worker    @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  shiftType           ShiftType @default(DAY)
+  checkInAt           DateTime  @default(now())
+  checkOutAt          DateTime?
+  checkInZoneId       String
+  checkInZone         Zone      @relation(fields: [checkInZoneId], references: [id], onDelete: Restrict)
+  supervisorWorkerId  String?
+  supervisorWorker    Worker?   @relation("ShiftSupervisor", fields: [supervisorWorkerId], references: [id], onDelete: SetNull)
+  createdAt           DateTime  @default(now())
+
+  @@index([workerId, checkInAt(sort: Desc)])
+  @@index([checkOutAt])
+}
+
+model WorkerLocation {
+  id                    String              @id @default(uuid())
+  workerId              String
+  worker                Worker              @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  zoneId                String
+  zone                  Zone                @relation(fields: [zoneId], references: [id], onDelete: Restrict)
+  latitude              Decimal?            @db.Decimal(9, 6)
+  longitude             Decimal?            @db.Decimal(9, 6)
+  locationGranularity   LocationGranularity @default(ZONE_LEVEL)
+  ppeComplianceStatus   PpeComplianceStatus @default(UNKNOWN)
+  recordedAt            DateTime
+  ingestedAt            DateTime            @default(now())
+
+  @@index([workerId, recordedAt(sort: Desc)])
+  @@index([zoneId, recordedAt(sort: Desc)])
+  @@index([recordedAt])
+}
+
+// ---------------------------
+// RISK, HAZARDS & ALERTS
+// ---------------------------
+
+model HazardZone {
+  id                  String         @id @default(uuid())
+  zoneId              String         @unique
+  zone                Zone           @relation(fields: [zoneId], references: [id], onDelete: Cascade)
+  hazardCategory      HazardCategory @default(OTHER)
+  baselineSeverity    RiskSeverity   @default(MEDIUM)
+  designatedAt        DateTime       @default(now())
+  designatedByUserId  String
+  designatedByUser    User           @relation("HazardZoneDesignatedBy", fields: [designatedByUserId], references: [id], onDelete: Restrict)
+  isPermanent         Boolean        @default(true)
+  expiresAt           DateTime?
+
+  alerts          Alert[]
+  riskPredictions RiskPrediction[]
+
+  @@index([hazardCategory])
+  @@index([isPermanent, expiresAt])
+}
+
+model RiskPrediction {
+  id                   String              @id @default(uuid())
+  zoneId               String
+  zone                 Zone                @relation(fields: [zoneId], references: [id], onDelete: Restrict)
+  hazardZoneId         String?
+  hazardZone           HazardZone?         @relation(fields: [hazardZoneId], references: [id], onDelete: SetNull)
+  riskScore            Decimal             @db.Decimal(5, 2)
+  severity             RiskSeverity        @default(LOW)
+  timeHorizonMinutes   Int
+  probability          Decimal             @db.Decimal(5, 4)
+  confidence           Decimal             @db.Decimal(5, 4)
+  contributingSignals  Json                @default("[]")
+  rootCauseSummary     String
+  recommendedAction    RecommendedAction   @default(MONITOR)
+  generatedByAgent     String              @db.VarChar(50)
+  status               PredictionStatus    @default(ACTIVE)
+  createdAt            DateTime            @default(now())
+  resolvedAt           DateTime?
+
+  alerts               Alert[]
+  incident             Incident?
+  regulations          RiskPredictionRegulation[]
+  documents            RiskPredictionDocument[]
+  agentMemories        AgentMemory[]
+
+  @@index([zoneId, status, createdAt(sort: Desc)])
+  @@index([severity, status])
+  @@index([createdAt])
+}
+
+model RiskPredictionRegulation {
+  id               String         @id @default(uuid())
+  riskPredictionId String
+  riskPrediction   RiskPrediction @relation(fields: [riskPredictionId], references: [id], onDelete: Cascade)
+  regulationId     String
+  regulation       Regulation     @relation(fields: [regulationId], references: [id], onDelete: Cascade)
+
+  @@unique([riskPredictionId, regulationId])
+  @@index([regulationId])
+}
+
+model RiskPredictionDocument {
+  id               String         @id @default(uuid())
+  riskPredictionId String
+  riskPrediction   RiskPrediction @relation(fields: [riskPredictionId], references: [id], onDelete: Cascade)
+  documentId       String
+  document         Document       @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@unique([riskPredictionId, documentId])
+  @@index([documentId])
+}
+
+model Alert {
+  id                    String        @id @default(uuid())
+  zoneId                String
+  zone                  Zone          @relation(fields: [zoneId], references: [id], onDelete: Restrict)
+  hazardZoneId          String?
+  hazardZone            HazardZone?   @relation(fields: [hazardZoneId], references: [id], onDelete: SetNull)
+  riskPredictionId      String?
+  riskPrediction        RiskPrediction? @relation(fields: [riskPredictionId], references: [id], onDelete: SetNull)
+  alertType             AlertType     @default(THRESHOLD)
+  severity              Severity      @default(WARNING)
+  title                 String        @db.VarChar(200)
+  message               String
+  status                AlertStatus   @default(OPEN)
+  acknowledgedByUserId  String?
+  acknowledgedByUser    User?         @relation("AlertAcknowledgedBy", fields: [acknowledgedByUserId], references: [id], onDelete: SetNull)
+  acknowledgedAt        DateTime?
+  resolvedAt            DateTime?
+  createdAt             DateTime      @default(now())
+
+  notifications        Notification[]
+  emergencyResponse    EmergencyResponse?
+
+  @@index([zoneId, status])
+  @@index([severity, status])
+  @@index([createdAt])
+}
+
+// ---------------------------
+// INCIDENTS & EMERGENCY
+// ---------------------------
+
+model Incident {
+  id                        String           @id @default(uuid())
+  plantId                   String
+  plant                     Plant            @relation(fields: [plantId], references: [id], onDelete: Restrict)
+  zoneId                    String
+  zone                      Zone             @relation(fields: [zoneId], references: [id], onDelete: Restrict)
+  relatedRiskPredictionId   String?          @unique
+  relatedRiskPrediction     RiskPrediction?  @relation(fields: [relatedRiskPredictionId], references: [id], onDelete: SetNull)
+  reportedByUserId          String
+  reportedByUser             User            @relation("IncidentReportedBy", fields: [reportedByUserId], references: [id], onDelete: Restrict)
+  incidentNumber             String          @unique @db.VarChar(50)
+  incidentType                IncidentType   @default(NEAR_MISS)
+  severity                    RiskSeverity   @default(LOW)
+  description                  String
+  occurredAt                   DateTime
+  reportedAt                    DateTime      @default(now())
+  rootCause                      String?
+  status                          IncidentStatus @default(REPORTED)
+
+  workers              IncidentWorker[]
+  emergencyResponses   EmergencyResponse[]
+  regulations          IncidentRegulation[]
+  documents            Document[]
+  reports              ReportIncident[]
+
+  @@index([plantId, occurredAt(sort: Desc)])
+  @@index([zoneId])
+  @@index([severity, status])
+}
+
+model IncidentWorker {
+  id         String   @id @default(uuid())
+  incidentId String
+  incident   Incident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  workerId   String
+  worker     Worker   @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  role       String   @default("INVOLVED") @db.VarChar(30) // INVOLVED, WITNESS, INJURED
+
+  @@unique([incidentId, workerId])
+  @@index([workerId])
+}
+
+model IncidentRegulation {
+  id           String     @id @default(uuid())
+  incidentId   String
+  incident     Incident   @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  regulationId String
+  regulation   Regulation @relation(fields: [regulationId], references: [id], onDelete: Cascade)
+
+  @@unique([incidentId, regulationId])
+  @@index([regulationId])
+}
+
+model EmergencyResponse {
+  id                     String                   @id @default(uuid())
+  triggeredByAlertId     String?                  @unique
+  triggeredByAlert       Alert?                   @relation(fields: [triggeredByAlertId], references: [id], onDelete: SetNull)
+  triggeredByIncidentId  String?
+  triggeredByIncident    Incident?                @relation(fields: [triggeredByIncidentId], references: [id], onDelete: SetNull)
+  responseType           EmergencyResponseType    @default(EVACUATION)
+  status                 EmergencyResponseStatus  @default(INITIATED)
+  initiatedByUserId      String?
+  initiatedByUser        User?                    @relation("EmergencyInitiatedBy", fields: [initiatedByUserId], references: [id], onDelete: SetNull)
+  affectedZoneId         String
+  affectedZone           Zone                     @relation(fields: [affectedZoneId], references: [id], onDelete: Restrict)
+  initiatedAt            DateTime                 @default(now())
+  completedAt            DateTime?
+  evacuationRoute        Json?
+  notes                  String?
+
+  workers        EmergencyResponseWorker[]
+  notifications  Notification[]
+
+  @@index([affectedZoneId, status])
+  @@index([initiatedAt])
+}
+
+model EmergencyResponseWorker {
+  id                   String             @id @default(uuid())
+  emergencyResponseId  String
+  emergencyResponse    EmergencyResponse  @relation(fields: [emergencyResponseId], references: [id], onDelete: Cascade)
+  workerId             String
+  worker               Worker             @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  role                 String             @default("RESPONDER") @db.VarChar(30)
+
+  @@unique([emergencyResponseId, workerId])
+  @@index([workerId])
+}
+
+// ---------------------------
+// DOCUMENTS & REGULATIONS
+// ---------------------------
+
+model Document {
+  id                  String        @id @default(uuid())
+  plantId             String?
+  plant               Plant?        @relation(fields: [plantId], references: [id], onDelete: Cascade)
+  documentType        DocumentType  @default(OTHER)
+  title               String        @db.VarChar(255)
+  storageUrl          String
+  mimeType            String        @db.VarChar(100)
+  fileSizeBytes       Int           @default(0)
+  embeddingRef        String?       @db.VarChar(255)
+  uploadedByUserId    String?
+  uploadedByUser      User?         @relation("DocumentUploadedBy", fields: [uploadedByUserId], references: [id], onDelete: SetNull)
+  incidentId          String?
+  incident            Incident?     @relation(fields: [incidentId], references: [id], onDelete: SetNull)
+  createdAt           DateTime      @default(now())
+
+  regulations         Regulation[]
+  riskPredictions     RiskPredictionDocument[]
+  reports             Report[]
+
+  @@index([plantId, documentType])
+  @@index([embeddingRef])
+}
+
+model Regulation {
+  id                  String          @id @default(uuid())
+  plantId             String?
+  plant               Plant?          @relation(fields: [plantId], references: [id], onDelete: Cascade)
+  sourceDocumentId    String?
+  sourceDocument      Document?       @relation(fields: [sourceDocumentId], references: [id], onDelete: SetNull)
+  regulatoryBody      RegulatoryBody  @default(OTHER)
+  clauseNumber        String          @db.VarChar(50)
+  title                String         @db.VarChar(255)
+  fullText              String
+  category               String?      @db.VarChar(100)
+  effectiveFrom          DateTime     @default(now())
+  supersededAt            DateTime?
+  createdAt                DateTime   @default(now())
+
+  permitConditions    PermitCondition[]
+  riskPredictions     RiskPredictionRegulation[]
+  incidents           IncidentRegulation[]
+
+  @@unique([regulatoryBody, clauseNumber])
+  @@index([category])
+  @@index([plantId])
+}
+
+// ---------------------------
+// KNOWLEDGE GRAPH REFERENCE MIRROR
+// ---------------------------
+
+model KnowledgeGraphNode {
+  id             String     @id @default(uuid())
+  neo4jNodeId    String     @unique @db.VarChar(100)
+  nodeType       KgNodeType
+  sourceTable    String     @db.VarChar(50)
+  sourceRecordId String
+  lastSyncedAt   DateTime   @default(now())
+  createdAt      DateTime   @default(now())
+
+  outgoingEdges KnowledgeGraphEdge[] @relation("EdgeSource")
+  incomingEdges KnowledgeGraphEdge[] @relation("EdgeTarget")
+
+  @@index([sourceTable, sourceRecordId])
+  @@index([nodeType])
+}
+
+model KnowledgeGraphEdge {
+  id                String             @id @default(uuid())
+  neo4jEdgeId       String             @unique @db.VarChar(100)
+  sourceNodeId      String
+  sourceNode        KnowledgeGraphNode @relation("EdgeSource", fields: [sourceNodeId], references: [id], onDelete: Cascade)
+  targetNodeId      String
+  targetNode        KnowledgeGraphNode @relation("EdgeTarget", fields: [targetNodeId], references: [id], onDelete: Cascade)
+  relationshipType  String             @db.VarChar(100)
+  weight            Decimal?           @db.Decimal(5, 4)
+  lastSyncedAt      DateTime           @default(now())
+  createdAt         DateTime           @default(now())
+
+  @@index([sourceNodeId])
+  @@index([targetNodeId])
+  @@index([relationshipType])
+}
+
+// ---------------------------
+// AGENT MEMORY
+// ---------------------------
+
+model AgentMemory {
+  id                       String           @id @default(uuid())
+  zoneId                   String
+  zone                     Zone             @relation(fields: [zoneId], references: [id], onDelete: Cascade)
+  relatedRiskPredictionId  String?
+  relatedRiskPrediction    RiskPrediction?  @relation(fields: [relatedRiskPredictionId], references: [id], onDelete: SetNull)
+  memoryType               AgentMemoryType  @default(RISK_EPISODE)
+  summary                  String
+  embeddingRef             String?          @db.VarChar(255)
+  agentName                String           @db.VarChar(50)
+  createdAt                DateTime         @default(now())
+
+  @@index([zoneId, memoryType])
+  @@index([embeddingRef])
+  @@index([createdAt])
+}
+
+// ---------------------------
+// AUDIT (append-only)
+// ---------------------------
+
+model AuditLog {
+  id            String   @id @default(uuid())
+  plantId       String
+  plant         Plant    @relation(fields: [plantId], references: [id], onDelete: Restrict)
+  actorUserId   String?
+  actorUser     User?    @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+  actorAgent    String?  @db.VarChar(50)
+  action        String   @db.VarChar(100)
+  entityType    String   @db.VarChar(50)
+  entityId      String
+  beforeState   Json?
+  afterState    Json?
+  ipAddress     String?  @db.VarChar(45)
+  createdAt     DateTime @default(now())
+
+  @@index([plantId, createdAt(sort: Desc)])
+  @@index([entityType, entityId])
+  @@index([actorUserId])
+}
+
+// ---------------------------
+// NOTIFICATIONS
+// ---------------------------
+
+model Notification {
+  id                    String              @id @default(uuid())
+  userId                String
+  user                  User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  alertId               String?
+  alert                 Alert?              @relation(fields: [alertId], references: [id], onDelete: Cascade)
+  emergencyResponseId   String?
+  emergencyResponse     EmergencyResponse?  @relation(fields: [emergencyResponseId], references: [id], onDelete: Cascade)
+  channel               NotificationChannel @default(IN_APP)
+  subject               String              @db.VarChar(200)
+  body                  String
+  status                NotificationStatus  @default(PENDING)
+  sentAt                DateTime?
+  readAt                DateTime?
+  createdAt             DateTime            @default(now())
+
+  @@index([userId, status])
+  @@index([alertId])
+  @@index([createdAt])
+}
+
+// ---------------------------
+// SETTINGS
+// ---------------------------
+
+model Setting {
+  id               String   @id @default(uuid())
+  plantId          String
+  plant            Plant    @relation(fields: [plantId], references: [id], onDelete: Cascade)
+  key              String   @db.VarChar(100)
+  value            Json
+  description      String?
+  updatedByUserId  String?
+  updatedByUser    User?    @relation("SettingUpdatedBy", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@unique([plantId, key])
+}
+
+// ---------------------------
+// REPORTS
+// ---------------------------
+
+model Report {
+  id                  String       @id @default(uuid())
+  plantId             String
+  plant               Plant        @relation(fields: [plantId], references: [id], onDelete: Cascade)
+  generatedByUserId   String?
+  generatedByUser     User?        @relation("ReportGeneratedBy", fields: [generatedByUserId], references: [id], onDelete: SetNull)
+  reportType          ReportType   @default(CUSTOM)
+  title               String       @db.VarChar(255)
+  periodStart         DateTime
+  periodEnd           DateTime
+  documentId          String?
+  document            Document?    @relation(fields: [documentId], references: [id], onDelete: SetNull)
+  status              ReportStatus @default(GENERATING)
+  createdAt           DateTime     @default(now())
+
+  incidents ReportIncident[]
+
+  @@index([plantId, reportType])
+  @@index([status])
+  @@index([periodStart, periodEnd])
+}
+
+model ReportIncident {
+  id         String   @id @default(uuid())
+  reportId   String
+  report     Report   @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  incidentId String
+  incident   Incident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+
+  @@unique([reportId, incidentId])
+  @@index([incidentId])
+}

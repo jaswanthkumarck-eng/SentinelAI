@@ -1,0 +1,6 @@
+{
+  "name": "SentinelAI",
+  "description": "SentinelAI is an industrial safety intelligence platform performing real-time compound hazard reasoning across IoT telemetry, worker location, and permits.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
